@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Absensi SMK Negeri 2 Sragen</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<style>
+
+body{
+margin:0;
+font-family:Segoe UI;
+background:#ecf9f1;
+}
+
+*{
+box-sizing:border-box;
+}
+
+/* LOADING */
+
+#loadingScreen{
+position:fixed;
+width:100%;
+height:100%;
+background:#1e8449;
+display:flex;
+flex-direction:column;
+align-items:center;
+justify-content:center;
+color:white;
+z-index:9999;
+animation:fadeOut 1s ease 3s forwards;
+}
+
+.loader{
+width:60px;
+height:60px;
+border:6px solid #fff;
+border-top:6px solid #2ecc71;
+border-radius:50%;
+animation:spin 1s linear infinite;
+margin-top:15px;
+}
+
+@keyframes spin{
+0%{transform:rotate(0)}
+100%{transform:rotate(360deg)}
+}
+
+@keyframes fadeOut{
+to{opacity:0;visibility:hidden;}
+}
+
+/* HEADER */
+
+header{
+background:#1e8449;
+color:white;
+padding:14px;
+text-align:center;
+font-size:20px;
+font-weight:bold;
+}
+
+/* PAGE */
+
+.page{
+display:none;
+animation:fadeIn 0.5s;
+padding:10px;
+}
+
+@keyframes fadeIn{
+from{opacity:0;transform:translateY(10px);}
+to{opacity:1;transform:translateY(0);}
+}
+
+/* CARD */
+
+.card{
+width:95%;
+max-width:520px;
+margin:auto;
+margin-top:20px;
+background:white;
+padding:18px;
+border-radius:14px;
+box-shadow:0 8px 20px rgba(0,0,0,0.15);
+text-align:center;
+}
+
+/* INPUT */
+
+input{
+width:100%;
+padding:12px;
+margin:8px 0;
+border-radius:8px;
+border:1px solid #ccc;
+font-size:16px;
+}
+
+/* BUTTON */
+
+button{
+width:100%;
+padding:12px;
+border:none;
+background:#2ecc71;
+color:white;
+border-radius:8px;
+font-size:16px;
+cursor:pointer;
+margin-top:10px;
+transition:0.2s;
+}
+
+button:hover{
+background:#27ae60;
+}
+
+/* MAP */
+
+#map{
+width:100%;
+height:45vh;
+border-radius:10px;
+margin-top:10px;
+}
+
+/* STATUS */
+
+#status{
+margin-top:10px;
+font-weight:bold;
+font-size:16px;
+}
+
+/* KOMPAS */
+
+#compass{
+margin-top:8px;
+font-size:17px;
+color:#1e8449;
+}
+
+/* TABLE */
+
+table{
+width:100%;
+border-collapse:collapse;
+margin-top:15px;
+font-size:14px;
+}
+
+th{
+background:#1e8449;
+color:white;
+padding:8px;
+}
+
+td{
+padding:8px;
+border-bottom:1px solid #ddd;
+}
+
+.card table{
+display:block;
+overflow-x:auto;
+white-space:nowrap;
+}
+
+/* MOBILE */
+
+@media (max-width:600px){
+
+header{
+font-size:18px;
+padding:12px;
+}
+
+.card{
+padding:15px;
+}
+
+#map{
+height:50vh;
+}
+
+button{
+font-size:15px;
+}
+
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div id="loadingScreen">
+<h2>ABSENSI SMK NEGERI 2 SRAGEN</h2>
+<div class="loader"></div>
+<p>Memuat aplikasi...</p>
+</div>
+
+<header>
+ABSENSI GPS SMK NEGERI 2 SRAGEN
+</header>
+
+<!-- LOGIN -->
+
+<div id="loginPage" class="page">
+
+<div class="card">
+
+<h3>Login Siswa</h3>
+
+<input id="nama" placeholder="Nama">
+<input id="nisn" placeholder="NISN">
+
+<button onclick="login()">Login</button>
+
+<br>
+
+<button onclick="bukaGuru()">Dashboard Guru</button>
+
+</div>
+
+</div>
+
+<!-- APP -->
+
+<div id="appPage" class="page">
+
+<div class="card">
+
+<h3 id="welcome"></h3>
+
+<div id="map"></div>
+
+<div id="compass">Kompas: -</div>
+
+<p id="status">Mendeteksi lokasi...</p>
+
+<button onclick="cekAbsen()">Absen Sekarang</button>
+
+<button onclick="logout()">Logout</button>
+
+</div>
+
+</div>
+
+<!-- DASHBOARD GURU -->
+
+<div id="guruPage" class="page">
+
+<div class="card">
+
+<h3>Dashboard Guru</h3>
+
+<table>
+
+<tr>
+<th>Nama</th>
+<th>NISN</th>
+<th>Status</th>
+<th>Waktu</th>
+</tr>
+
+<tbody id="dataSiswa"></tbody>
+
+</table>
+
+<button onclick="kembali()">Kembali</button>
+
+</div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+let schoolLat=-7.426199
+let schoolLng=111.008800
+let radius=50
+
+let map
+let userMarker
+let currentLat=null
+let currentLng=null
+
+let schoolBounds=[
+[-7.4266,111.0083],
+[-7.4257,111.0094]
+]
+
+setTimeout(()=>{
+
+if(localStorage.getItem("nama")){
+showPage("appPage")
+bukaApp()
+}else{
+showPage("loginPage")
+}
+
+},3000)
+
+function showPage(id){
+
+document.querySelectorAll(".page").forEach(p=>{
+p.style.display="none"
+})
+
+document.getElementById(id).style.display="block"
+
+}
+
+function login(){
+
+let nama=document.getElementById("nama").value
+let nisn=document.getElementById("nisn").value
+
+if(nama==""||nisn==""){
+alert("Isi data")
+return
+}
+
+localStorage.setItem("nama",nama)
+localStorage.setItem("nisn",nisn)
+
+showPage("appPage")
+bukaApp()
+
+}
+
+function logout(){
+localStorage.clear()
+location.reload()
+}
+
+function bukaApp(){
+
+let nama=localStorage.getItem("nama")
+
+document.getElementById("welcome").innerHTML="Halo "+nama
+
+initMap()
+ambilLokasi()
+kompas()
+
+}
+
+function initMap(){
+
+map=L.map('map').setView([schoolLat,schoolLng],19)
+
+L.tileLayer(
+'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+{maxZoom:19}
+).addTo(map)
+
+L.marker([schoolLat,schoolLng]).addTo(map)
+.bindPopup("SMK Negeri 2 Sragen")
+
+L.rectangle(schoolBounds,{
+color:'green',
+fillColor:'#2ecc71',
+fillOpacity:0.2
+}).addTo(map)
+
+}
+
+function ambilLokasi(){
+
+navigator.geolocation.watchPosition(
+
+function(pos){
+
+let lat=pos.coords.latitude
+let lng=pos.coords.longitude
+
+let jarak=getDistance(lat,lng,schoolLat,schoolLng)
+
+let iconColor="green"
+
+if(jarak<=radius){
+iconColor="red"
+document.getElementById("status").innerHTML="🔴 Kamu berada di sekolah"
+}else{
+document.getElementById("status").innerHTML="🟢 Menuju sekolah..."
+}
+
+let icon=L.icon({
+iconUrl:`https://maps.google.com/mapfiles/ms/icons/${iconColor}-dot.png`,
+iconSize:[40,40]
+})
+
+if(!userMarker){
+
+userMarker=L.marker([lat,lng],{icon:icon}).addTo(map)
+userMarker.setZIndexOffset(1000)
+
+map.setView([lat,lng],19)
+
+currentLat=lat
+currentLng=lng
+
+}else{
+
+smoothMove(lat,lng,icon)
+
+}
+
+},
+
+function(error){
+
+console.log("GPS Error:",error)
+document.getElementById("status").innerHTML="❌ GPS tidak aktif"
+
+},
+
+{
+enableHighAccuracy:true,
+maximumAge:0,
+timeout:5000
+}
+
+)
+
+}
+
+function smoothMove(newLat,newLng,icon){
+
+let steps=20
+
+let latStep=(newLat-currentLat)/steps
+let lngStep=(newLng-currentLng)/steps
+
+let i=0
+
+let move=setInterval(()=>{
+
+currentLat+=latStep
+currentLng+=lngStep
+
+userMarker.setLatLng([currentLat,currentLng])
+userMarker.setIcon(icon)
+
+map.panTo([currentLat,currentLng],{animate:true,duration:0.5})
+
+i++
+
+if(i>=steps){
+clearInterval(move)
+}
+
+},50)
+
+}
+
+function getDistance(lat1,lon1,lat2,lon2){
+
+let R=6371e3
+
+let φ1=lat1*Math.PI/180
+let φ2=lat2*Math.PI/180
+
+let Δφ=(lat2-lat1)*Math.PI/180
+let Δλ=(lon2-lon1)*Math.PI/180
+
+let a=Math.sin(Δφ/2)*Math.sin(Δφ/2)+
+Math.cos(φ1)*Math.cos(φ2)*
+Math.sin(Δλ/2)*Math.sin(Δλ/2)
+
+let c=2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a))
+
+return R*c
+
+}
+
+function cekAbsen(){
+
+navigator.geolocation.getCurrentPosition(function(pos){
+
+let lat=pos.coords.latitude
+let lng=pos.coords.longitude
+
+let jarak=getDistance(lat,lng,schoolLat,schoolLng)
+
+if(jarak<=radius){
+
+let data=JSON.parse(localStorage.getItem("absensi")||"[]")
+
+let sudah=data.find(d=>d.nisn==localStorage.getItem("nisn"))
+
+if(sudah){
+alert("Kamu sudah absen hari ini")
+return
+}
+
+document.getElementById("status").innerHTML="✅ Absensi berhasil"
+
+simpan()
+
+}else{
+
+document.getElementById("status").innerHTML="❌ Tidak berada di sekolah"
+
+}
+
+})
+
+}
+
+function simpan(){
+
+let data=JSON.parse(localStorage.getItem("absensi")||"[]")
+
+data.push({
+nama:localStorage.getItem("nama"),
+nisn:localStorage.getItem("nisn"),
+status:"Hadir",
+waktu:new Date().toLocaleTimeString()
+})
+
+localStorage.setItem("absensi",JSON.stringify(data))
+
+}
+
+function kompas(){
+
+window.addEventListener("deviceorientation",function(e){
+
+let arah=Math.round(e.alpha)
+
+document.getElementById("compass").innerHTML="Kompas: "+arah+"°"
+
+})
+
+}
+
+function bukaGuru(){
+
+showPage("guruPage")
+loadData()
+
+}
+
+function kembali(){
+location.reload()
+}
+
+function loadData(){
+
+let data=JSON.parse(localStorage.getItem("absensi")||"[]")
+
+let html=""
+
+data.forEach(s=>{
+
+html+=`
+<tr>
+<td>${s.nama}</td>
+<td>${s.nisn}</td>
+<td>${s.status}</td>
+<td>${s.waktu}</td>
+</tr>
+`
+
+})
+
+document.getElementById("dataSiswa").innerHTML=html
+
+}
+
+</script>
+<script>
+
+/* ===== AUTO LOGIN SAAT REFRESH / BUKA APP ===== */
+
+document.addEventListener("DOMContentLoaded", function(){
+
+let nama = localStorage.getItem("nama");
+let nisn = localStorage.getItem("nisn");
+
+/* jika sudah pernah login */
+
+if(nama && nisn){
+
+let loginPage = document.getElementById("loginPage");
+let menuPage = document.getElementById("menuPage");
+
+if(loginPage) loginPage.style.display="none";
+if(menuPage) menuPage.style.display="block";
+
+}
+
+});
+
+</script>
+</body>
+</html>
